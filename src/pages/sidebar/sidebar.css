@@ -7,6 +7,7 @@
   --accent: #89b4fa;
   --badge: #f38ba8;
   --badge-fg: #11111b;
+  --ok: #a6e3a1;
   --sidebar: 56px;
   --titlebar: 36px;
   --statusbar: 22px;
@@ -24,6 +25,7 @@
     --accent: #1e66f5;
     --badge: #d20f39;
     --badge-fg: #eff1f5;
+    --ok: #40a02b;
   }
 }
 
@@ -365,4 +367,79 @@ body {
 .svc.dragging .tile {
   transform: scale(1.1);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+#downloads[hidden] {
+  display: none;
+}
+
+#downloads .badge {
+  background: var(--accent);
+}
+
+#downloads .ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  fill: none;
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+
+#downloads .track {
+  stroke: transparent;
+}
+
+#downloads .bar {
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-dasharray: var(--p, 100) 100;
+  transition: stroke-dasharray 0.25s linear;
+}
+
+#downloads.active {
+  color: var(--accent);
+}
+
+#downloads.active .track {
+  stroke: var(--bg-hover);
+}
+
+#downloads.active .bar {
+  stroke: var(--accent);
+}
+
+#downloads.busy .bar {
+  stroke-dasharray: 25 100;
+  transition: none;
+  animation: downloads-spin 1s linear infinite;
+}
+
+#downloads.saved {
+  color: var(--ok);
+}
+
+#downloads.saved .bar {
+  stroke: var(--ok);
+}
+
+#downloads.failed {
+  color: var(--badge);
+}
+
+#downloads.failed .bar {
+  stroke: var(--badge);
+}
+
+@keyframes downloads-spin {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -100;
+  }
 }

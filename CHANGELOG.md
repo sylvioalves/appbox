@@ -8,6 +8,15 @@ verifies.
 
 ## [Unreleased]
 
+### Added
+
+- Download status. A sidebar button shows the overall progress and
+  the number of running downloads. Its panel lists the recent
+  downloads with their progress, speed and time left, or the reason
+  they failed or were blocked, and opens a saved file or its folder.
+  The status bar shows the current download, and a desktop
+  notification tells when one ends or is blocked.
+
 ### Fixed
 
 - A download left interrupted by the network no longer holds one of

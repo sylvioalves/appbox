@@ -20,9 +20,9 @@ before quitting), `views`, a `Map` from app id to `ServiceView`, and
 app.
 
 The main window is a `BrowserWindow` that loads the sidebar page, and
-the app views, the context menu view and the welcome view are children
-of its `contentView`. Settings, add, prompt and properties are
-separate `BrowserWindow` dialogs.
+the app views, the context menu view, the downloads panel and the
+welcome view are children of its `contentView`. Settings, add, prompt
+and properties are separate `BrowserWindow` dialogs.
 
 ## One view per app
 
@@ -37,11 +37,20 @@ handlers. A view loads `svc.url`, or for the type `github-tracker`
 the page `gh.html` and for the type `markets` the page
 `markets.html`.
 
+The download handler reports every download to the list in
+`src/main/downloads.js`: start, progress, interrupted, saved, failed,
+cancelled, and refused with its reason. A download that stays
+interrupted for 30 seconds is cancelled and reported as failed. The
+list keeps the last twenty entries in memory, feeds the sidebar
+button, the status bar line and the downloads panel, and shows a
+desktop notification when a download ends or is refused.
+
 ## Built-in pages
 
 Each page lives in `src/pages/<page>/` as `<page>.html`, `<page>.js`,
 an optional `<page>.css` and a `preload.js`: `sidebar`, `menu`,
-`props`, `add`, `settings`, `welcome`, `prompt`, `gh` and `markets`. A
+`props`, `add`, `settings`, `welcome`, `prompt`, `downloads`, `gh`
+and `markets`. A
 page runs sandboxed with context isolation and no Node integration,
 and its preload exposes one small object through `contextBridge`
 whose methods map to `ipcRenderer.invoke`, `send` and `on`.
@@ -62,11 +71,11 @@ a site that navigated the view never reaches the account behind it.
 Channel names carry the page or subsystem as prefix: `appbox:*` for
 the sidebar, the menu, the welcome page, the properties dialog
 (`appbox:props-*`) and the notifications of the app views,
-`settings:*`, `add:*` and `prompt:*` for the dialogs, `gh:*` for the
-tracker, `mkt:*` for the markets page, and `menu:open` for the data
-pushed to the context menu view. Updates from the main process
-arrive as `appbox:update`, `appbox:status`, `gh:event` and
-`mkt:event`. The markets page is reached through `ownPage()` like the
+`settings:*`, `add:*` and `prompt:*` for the dialogs, `downloads:*`
+for the downloads panel, `gh:*` for the tracker, `mkt:*` for the
+markets page, and `menu:open` for the data pushed to the context
+menu view. Updates from the main process arrive as `appbox:update`,
+`appbox:status`, `appbox:downloads`, `gh:event` and `mkt:event`. The markets page is reached through `ownPage()` like the
 tracker.
 
 ## Accounts
@@ -77,8 +86,8 @@ the stored token through `safeStorage` when the keyring is secure and
 starts the polling, `stop()` clears the timers, `forget()` logs out
 and removes the per-account files, and `status()` returns the
 snapshot the page renders. The `ctx` built in `main.js` offers `onBadge(id, n)`,
-`onProgress(id, p)`, `patch(id, patch)`, `notify({ title, body,
-onClick })` and `activate(id)`. The events `status` and `data` of
+`patch(id, patch)`, `notify({ title, body, onClick })` and
+`activate(id)`. The events `status` and `data` of
 the tracker are forwarded to the page as `gh:event`.
 
 `MarketBoard` in `src/markets/board.js` has the same shape for the

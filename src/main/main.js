@@ -17,6 +17,7 @@ const fs = require('fs');
 const config = require('./config');
 const catalog = require('./catalog');
 const { ServiceView, stripUserAgent, resetPartition, openExternal } = require('./views');
+const { createDownloads, fmtBytes, canOpen } = require('./downloads');
 const { GhTracker, registerGhIpc, forgetToken } = require('../tracker/ghtrack');
 const { MarketBoard, registerMarketsIpc } = require('../markets/board');
 const profile = require('./profile');
@@ -392,7 +393,7 @@ function pushStatus() {
     url: st.url || (svc ? svc.url : ''),
     target: st.target || '',
     loading: Boolean(st.loading),
-    transfer: transfer || '',
+    transfer: transfer || downloads.summary().line,
     usage: usage.id === activeId ? usage.text : '',
   });
 }
@@ -434,42 +435,48 @@ async function sampleUsage() {
   }
 }
 
-/* Download progress shown in the status bar whatever the active app. */
+/* A short note from the profile dialogs, shown in the status bar in
+ * place of the download line until it expires.
+ */
 let transfer = null;
 let transferTimer = null;
 
-function fmtBytes(n) {
-  if (n >= 1024 * 1024) {
-    return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  }
-  if (n >= 1024) {
-    return `${Math.round(n / 1024)} KB`;
-  }
-  return `${n} B`;
-}
+/* The last few download notifications, kept so their click still fires. */
+let downloadNotes = [];
+const downloads = createDownloads({
+  notify(note) {
+    const n = showNotification({
+      ...note,
+      onClick: () => {
+        showWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('appbox:downloads-show');
+        }
+      },
+    });
+    if (n) {
+      downloadNotes = [n, ...downloadNotes.slice(0, 4)];
+    }
+  },
+  onChange: pushDownloads,
+});
 
-function onProgress(id, p) {
-  const svc = cfg.services.find((s) => s.id === id);
-  const app = svc ? svc.name : id;
-  clearTimeout(transferTimer);
-  if (p.phase === 'downloading') {
-    const pct = p.size > 0 ? ` ${Math.min(100, Math.round((p.have / p.size) * 100))}% of ${fmtBytes(p.size)}` : '';
-    transfer = `${app}: downloading ${p.label}...${pct}`;
-  } else if (p.phase === 'saved') {
-    const what = p.files.length === 1 ? p.files[0] : `${p.files.length} files`;
-    transfer = `${app}: saved ${what} (${fmtBytes(p.size)}) to ${p.dir}`;
-    transferTimer = setTimeout(() => {
-      transfer = null;
-      pushStatus();
-    }, 8000);
-  } else {
-    transfer = `${app}: download of ${p.label} failed: ${p.error}`;
-    transferTimer = setTimeout(() => {
-      transfer = null;
-      pushStatus();
-    }, 10000);
-  }
+function pushDownloads() {
   pushStatus();
+  if (!win || win.isDestroyed()) {
+    return;
+  }
+  const sum = downloads.summary();
+  win.webContents.send('appbox:downloads', {
+    visible: sum.visible,
+    active: sum.active,
+    fraction: sum.fraction,
+    attention: sum.attention,
+    title: sum.line || 'Downloads',
+  });
+  if (panelOpen) {
+    showPanelList();
+  }
 }
 
 function setTransfer(text, ms) {
@@ -486,7 +493,7 @@ function onStatus(id, patch) {
   viewStatus.set(id, { ...(viewStatus.get(id) || {}), ...patch });
   if (id === activeId) {
     pushStatus();
-    if (menuOpen) {
+    if (menuOpen || panelOpen) {
       raiseMenu();
     }
   }
@@ -496,9 +503,14 @@ function onStatus(id, patch) {
  * it would otherwise take the clicks meant for it.
  */
 function raiseMenu() {
-  if (menuView && win && !win.isDestroyed()) {
-    win.contentView.removeChildView(menuView);
-    win.contentView.addChildView(menuView);
+  if (!win || win.isDestroyed()) {
+    return;
+  }
+  for (const v of [panelView, menuView]) {
+    if (v) {
+      win.contentView.removeChildView(v);
+      win.contentView.addChildView(v);
+    }
   }
 }
 
@@ -514,6 +526,7 @@ function layout() {
     welcomeView.setBounds(bounds);
   }
   closeServiceMenu();
+  closeDownloadsPanel();
 }
 
 /* Views and accounts keep the service objects of the current config. */
@@ -770,6 +783,7 @@ const ctx = {
     return win;
   },
   userAgent: null,
+  downloads,
   viewBounds,
   handleInput,
   onBadge(id, n) {
@@ -907,7 +921,6 @@ function showNotification({ title, body, onClick }) {
 
 const builtinCtx = {
   onBadge: (id, n) => ctx.onBadge(id, n),
-  onProgress,
   patch: (id, patch) => updateService(id, patch),
   notify: showNotification,
   activate: (id) => {
@@ -1469,6 +1482,86 @@ function ensureMenuView() {
   return menuView;
 }
 
+let panelView = null;
+let panelReady = null;
+let panelOpen = false;
+let panelAnchor = null;
+let panelClosedAt = 0;
+const PANEL_W = 360;
+const PANEL_HEAD = 46;
+const PANEL_ROW = 58;
+const PANEL_EMPTY = 64;
+
+function ensurePanelView() {
+  if (panelView) {
+    return panelView;
+  }
+  panelView = new WebContentsView({
+    webPreferences: {
+      preload: path.join(PAGES, 'downloads', 'preload.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  panelView.setBackgroundColor('#00000000');
+  panelView.setVisible(false);
+  lockPage(panelView.webContents);
+  panelReady = panelView.webContents.loadFile(path.join(PAGES, 'downloads', 'downloads.html')).catch(() => {});
+  panelView.webContents.on('blur', closeDownloadsPanel);
+  win.contentView.addChildView(panelView);
+  return panelView;
+}
+
+/* Sized to its rows and kept inside the window, the bottom edge level
+ * with the bottom of the sidebar button.
+ */
+function showPanelList() {
+  const items = downloads.list();
+  const winH = win.contentView.getBounds().height;
+  const want = PANEL_HEAD + (items.length > 0 ? items.length * PANEL_ROW : PANEL_EMPTY) + 12;
+  const height = Math.min(want, winH - TITLEBAR_H - STATUSBAR_H - 8);
+  const bottom = panelAnchor.y + panelAnchor.h;
+  panelView.setBounds({
+    x: cfg.settings.sidebarWidth + 4,
+    y: Math.max(TITLEBAR_H + 4, Math.min(bottom - height, winH - STATUSBAR_H - height - 4)),
+    width: PANEL_W,
+    height,
+  });
+  panelView.webContents.send('downloads:list', { items, dir: config.downloadDir(cfg.settings) });
+}
+
+async function openDownloadsPanel(y, h) {
+  if (Date.now() - panelClosedAt < 300) {
+    return;
+  }
+  closeServiceMenu();
+  ensurePanelView();
+  await panelReady;
+  panelAnchor = { y, h };
+  raiseMenu();
+  showPanelList();
+  panelView.setVisible(true);
+  panelView.webContents.focus();
+  panelOpen = true;
+  downloads.seen();
+}
+
+function closeDownloadsPanel() {
+  if (!panelOpen || !panelView) {
+    return;
+  }
+  panelOpen = false;
+  panelClosedAt = Date.now();
+  panelView.setVisible(false);
+}
+
+/* Only files this session saved, still in place, are opened or shown. */
+function savedDownload(id) {
+  const e = downloads.get(Number(id));
+  return e && e.state === 'saved' && fs.existsSync(e.path) ? e : null;
+}
+
 const MENU_TOGGLES = ['enabled', 'notifications', 'sounds', 'divider', 'autostart'];
 let menuArgs = null;
 
@@ -1495,6 +1588,7 @@ async function openServiceMenu(id, x, y, focus = null) {
  * it for the gear at the bottom.
  */
 async function showMenu(id, header, items, x, y, anchor, width = MENU_W, focus = null) {
+  closeDownloadsPanel();
   ensureMenuView();
   await menuReady;
   const seps = items.filter((it, i) => it.sep || (i > 0 && it.type === 'action' && items[i - 1].type === 'toggle')).length;
@@ -1602,6 +1696,7 @@ function createWindow() {
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
     win.on(ev, () => {
       closeServiceMenu();
+      closeDownloadsPanel();
       saveBounds();
     });
   }
@@ -1625,7 +1720,10 @@ function createWindow() {
       v.focus();
     }
   });
-  win.on('blur', closeServiceMenu);
+  win.on('blur', () => {
+    closeServiceMenu();
+    closeDownloadsPanel();
+  });
 }
 
 const { exportProfileDialog, importProfileDialog, registerPromptIpc } = createProfileDialogs({
@@ -1679,6 +1777,7 @@ async function pickDownloadDir() {
 
 const fromSidebar = (e) => (win !== null && !win.isDestroyed() && e.sender === win.webContents ? win : null);
 const fromMenu = (e) => (menuView !== null && e.sender === menuView.webContents ? menuView : null);
+const fromPanel = (e) => (panelView !== null && e.sender === panelView.webContents ? panelView : null);
 const fromSettings = (e) => (
   settingsWin !== null && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents ? settingsWin : null);
 const fromAdd = (e) => (addWin !== null && !addWin.isDestroyed() && e.sender === addWin.webContents ? addWin : null);
@@ -1762,6 +1861,28 @@ function registerIpc() {
       }
     }
   }));
+  ipcMain.on('appbox:downloads', guardOn(fromSidebar, (w, y, h) => openDownloadsPanel(Number(y) || 0, Number(h) || 0)));
+  ipcMain.on('downloads:close', guardOn(fromPanel, () => closeDownloadsPanel()));
+  ipcMain.on('downloads:open', guardOn(fromPanel, (v, id) => {
+    const e = savedDownload(id);
+    if (e && canOpen(e.path)) {
+      closeDownloadsPanel();
+      shell.openPath(e.path);
+    }
+  }));
+  ipcMain.on('downloads:show', guardOn(fromPanel, (v, id) => {
+    const e = savedDownload(id);
+    if (e) {
+      closeDownloadsPanel();
+      shell.showItemInFolder(e.path);
+    }
+  }));
+  ipcMain.on('downloads:folder', guardOn(fromPanel, () => {
+    closeDownloadsPanel();
+    shell.openPath(config.downloadDir(cfg.settings));
+  }));
+  ipcMain.on('downloads:remove', guardOn(fromPanel, (v, id) => downloads.remove(Number(id))));
+  ipcMain.on('downloads:clear', guardOn(fromPanel, () => downloads.clear()));
   ipcMain.on('appbox:settings-menu', guardOn(fromSidebar, (w, x, y) => openSettingsMenu(Number(x) || 0, Number(y) || 0)));
   ipcMain.on('appbox:add-apps', guardOn((e) => fromSidebar(e) || fromWelcome(e), () => openAddWindow()));
   ipcMain.handle('add:get', guard(fromAdd, () => ({ templates: addTemplates() })));

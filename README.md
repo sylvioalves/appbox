@@ -32,6 +32,9 @@ from a bundled runtime.
   right-click menu with a live snapshot of the app.
 - Desktop notifications bridged from each app to the system, with a
   tray icon when the desktop provides a status notifier host.
+- Download status: a sidebar button with overall progress, a panel
+  that lists the recent downloads with their state (running, saved,
+  failed, blocked), and a desktop notification when one ends.
 - Per-app properties: name, URL, color, notifications, sounds, forced
   dark mode, sleep when idle, startup mode, where outside links open,
   custom user agent.

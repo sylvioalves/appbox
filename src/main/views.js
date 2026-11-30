@@ -211,6 +211,9 @@ function setupSession(ses, view) {
     v.downloadTimes = v.downloadTimes.filter((t) => now - t < DOWNLOAD_WINDOW_MS);
     if (v.downloads >= DOWNLOADS_MAX || v.downloadTimes.length >= DOWNLOAD_RATE_MAX) {
       e.preventDefault();
+      ctx.downloads.refuse(v.svc, item.getFilename(), v.downloads >= DOWNLOADS_MAX
+        ? `${DOWNLOADS_MAX} downloads already running`
+        : `more than ${DOWNLOAD_RATE_MAX} downloads in a minute`);
       return;
     }
     let target;
@@ -219,20 +222,34 @@ function setupSession(ses, view) {
     } catch (err) {
       console.error(`${v.svc.id}: download refused: ${err.message}`);
       e.preventDefault();
+      ctx.downloads.refuse(v.svc, item.getFilename(), err.message === 'no free file name'
+        ? 'no free file name in the download folder'
+        : 'the download folder cannot be written');
       return;
     }
     v.downloads++;
     v.downloadTimes.push(now);
     item.setSavePath(target);
+    const id = ctx.downloads.start(v.svc, target, item.getTotalBytes());
     let stalled = null;
+    let gaveUp = false;
     /* An interrupted download that does not resume on its own is
      * cancelled, which frees its slot and removes the partial file.
      */
     item.on('updated', (ev, state) => {
       clearTimeout(stalled);
       if (state === 'interrupted') {
-        stalled = setTimeout(() => item.cancel(), DOWNLOAD_STALL_MS);
+        stalled = setTimeout(() => {
+          gaveUp = true;
+          item.cancel();
+        }, DOWNLOAD_STALL_MS);
       }
+      ctx.downloads.progress(id, {
+        received: item.getReceivedBytes(),
+        total: item.getTotalBytes(),
+        speed: item.getCurrentBytesPerSecond(),
+        interrupted: state === 'interrupted',
+      });
     });
     item.once('done', (ev, status) => {
       clearTimeout(stalled);
@@ -245,6 +262,7 @@ function setupSession(ses, view) {
           /* already gone */
         }
       }
+      ctx.downloads.finish(id, gaveUp ? 'interrupted' : status, item.getReceivedBytes());
     });
   });
 }

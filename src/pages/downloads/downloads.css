@@ -1,0 +1,232 @@
+:root {
+  color-scheme: dark;
+  --bg: #1e1e2e;
+  --bg-hover: #313244;
+  --fg: #cdd6f4;
+  --fg-dim: #6c7086;
+  --accent: #89b4fa;
+  --ok: #a6e3a1;
+  --err: #f38ba8;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #eff1f5;
+    --bg-hover: #ccd0da;
+    --fg: #4c4f69;
+    --fg-dim: #6c6f85;
+    --accent: #1e66f5;
+    --ok: #40a02b;
+    --err: #d20f39;
+  }
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--fg);
+  font: 13px system-ui, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+#panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 6px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 94%, white);
+  border: 1px solid var(--bg-hover);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 33px;
+  padding: 0 4px 0 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--bg-hover);
+}
+
+.head .title {
+  flex: 1;
+  font-weight: 600;
+}
+
+#list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.empty {
+  padding: 20px 8px;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 58px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+
+.row:hover {
+  background: var(--bg-hover);
+}
+
+.icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: var(--fg-dim);
+}
+
+.running .icon {
+  fill: var(--accent);
+}
+
+.saved .icon {
+  fill: var(--ok);
+}
+
+.failed .icon,
+.refused .icon {
+  fill: var(--err);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.top,
+.bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.top {
+  margin-bottom: 5px;
+}
+
+.file {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app {
+  flex: none;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.detail {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.failed .detail,
+.refused .detail {
+  color: var(--err);
+}
+
+.bar {
+  position: relative;
+  flex: none;
+  width: 90px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.row:hover .bar {
+  background: var(--bg);
+}
+
+.bar .fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+.interrupted .bar .fill {
+  background: var(--fg-dim);
+}
+
+.bar.busy .fill {
+  width: 30%;
+  transition: none;
+  animation: slide 1.2s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from {
+    left: -30%;
+  }
+
+  to {
+    left: 100%;
+  }
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.link {
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.link:hover,
+.link:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
+}
+
+.link:disabled {
+  color: var(--fg-dim);
+  background: transparent;
+  cursor: default;
+}
+
+.head .link {
+  font-size: 12px;
+}

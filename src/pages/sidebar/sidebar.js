@@ -235,6 +235,35 @@ document.getElementById('add').addEventListener('click', (ev) => {
   window.appbox.addApps();
 });
 
+const downloadsBtn = document.getElementById('downloads');
+
+function openDownloads() {
+  const r = downloadsBtn.getBoundingClientRect();
+  window.appbox.downloads(r.top, r.height);
+}
+
+downloadsBtn.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  openDownloads();
+});
+
+window.appbox.onDownloads((d) => {
+  downloadsBtn.hidden = !d.visible;
+  downloadsBtn.title = d.title;
+  downloadsBtn.classList.toggle('active', d.active > 0);
+  downloadsBtn.classList.toggle('busy', d.active > 0 && d.fraction === null);
+  downloadsBtn.classList.toggle('saved', d.attention === 'saved');
+  downloadsBtn.classList.toggle('failed', d.attention === 'failed');
+  downloadsBtn.style.setProperty('--p', d.active > 0 && d.fraction !== null ? Math.round(d.fraction * 100) : 100);
+  downloadsBtn.querySelector('.badge').textContent = d.active > 1 ? String(d.active) : '';
+});
+
+window.appbox.onDownloadsShow(() => {
+  if (!downloadsBtn.hidden) {
+    openDownloads();
+  }
+});
+
 document.getElementById('config').addEventListener('click', (ev) => {
   ev.stopPropagation();
   const r = document.getElementById('config').getBoundingClientRect();
