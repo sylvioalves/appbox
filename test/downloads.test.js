@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
-const { createDownloads, fmtBytes, canOpen } = require('../src/main/downloads.js');
+const { createDownloads, fmtBytes, canOpen, isAttachment } = require('../src/main/downloads.js');
 
 const gmail = { id: 'gmail', name: 'Gmail' };
 const dir = path.join(os.homedir(), 'Downloads');
@@ -150,4 +150,13 @@ test('names are reduced to a plain base name', () => {
   const { d } = setup();
   d.refuse(gmail, '../../etc/pass\u0007wd', 'x');
   assert.equal(d.list()[0].file, 'passwd');
+});
+
+test('isAttachment accepts only responses meant to be saved', () => {
+  assert.equal(isAttachment('attachment; filename="a.pdf"', 'application/pdf'), true);
+  assert.equal(isAttachment('Attachment', 'text/html'), true);
+  assert.equal(isAttachment('', 'application/octet-stream'), true);
+  assert.equal(isAttachment('inline', 'text/html'), false);
+  assert.equal(isAttachment('', 'text/html; charset=utf-8'), false);
+  assert.equal(isAttachment(undefined, undefined), false);
 });

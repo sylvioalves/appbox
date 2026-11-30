@@ -45,6 +45,14 @@ function cleanName(name) {
   return path.basename(String(name || '')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) || 'download';
 }
 
+/* A response is a file to save when the server says so, or when it
+ * names no type at all.
+ */
+function isAttachment(disposition, mime) {
+  return /^\s*attachment\b/i.test(String(disposition || ''))
+    || String(mime || '').toLowerCase() === 'application/octet-stream';
+}
+
 /* A saved file is opened only when its type does not run code. */
 function canOpen(file) {
   return !RISKY.has(path.extname(String(file)).toLowerCase());
@@ -310,4 +318,4 @@ function createDownloads({ notify, onChange, now = Date.now, setTimer = setTimeo
   return { start, progress, finish, refuse, get, remove, clear, seen, list, summary };
 }
 
-module.exports = { createDownloads, fmtBytes, canOpen };
+module.exports = { createDownloads, fmtBytes, canOpen, isAttachment };

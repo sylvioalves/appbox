@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { hostOf, ASKED_PERMISSIONS, downloadDir } = require('./config');
 const { colors } = require('./theme');
+const { isAttachment } = require('./downloads');
 
 const PRELOAD = path.join(__dirname, 'preload-service.js');
 const PAGES = path.join(__dirname, '..', 'pages');
@@ -20,12 +21,18 @@ const DOWNLOAD_WINDOW_MS = 60000;
 const DOWNLOAD_RATE_MAX = 10;
 const DOWNLOAD_NAME_MAX = 200;
 const DOWNLOAD_STALL_MS = 30000;
+const PROBE_MS = 30000;
+const PROBES_MAX = 20;
 
 const configuredPartitions = new Set();
 /* The service behind each web contents: its view, popups and windows. */
 const owners = new WeakMap();
 const partitionViews = new Map();
 const savingTo = new Set();
+/* Outside addresses a redirect was dropped for, fetched again to see
+ * whether they deliver a file.
+ */
+const probes = new Map();
 const ICON_WORLD = 999;
 
 const ICON_SCAN = `(() => [...document.querySelectorAll('link[rel]')]
@@ -206,6 +213,12 @@ function setupSession(ses, view) {
    * time per service.
    */
   ses.on('will-download', (e, item, wc) => {
+    const chain = item.getURLChain();
+    if (probes.delete(chain.length > 0 ? chain[0] : item.getURL())
+        && !isAttachment(item.getContentDisposition(), item.getMimeType())) {
+      e.preventDefault();
+      return;
+    }
     const v = owner(wc);
     const now = Date.now();
     v.downloadTimes = v.downloadTimes.filter((t) => now - t < DOWNLOAD_WINDOW_MS);
@@ -455,6 +468,28 @@ class ServiceView {
     };
   }
 
+  /* A redirect out of the app is dropped. Its address is fetched again
+   * as a download in the app's session, which goes on only when the
+   * response is a file, such as a mail attachment on a separate host.
+   */
+  probe(url) {
+    const wc = this.wc;
+    if (!wc || wc.isDestroyed() || !/^https?:/i.test(url)) {
+      return;
+    }
+    const now = Date.now();
+    for (const [u, at] of probes) {
+      if (now - at > PROBE_MS) {
+        probes.delete(u);
+      }
+    }
+    if (probes.size >= PROBES_MAX || probes.has(url)) {
+      return;
+    }
+    probes.set(url, now);
+    wc.downloadURL(url);
+  }
+
   /* Only a visible app in the focused window hands a link to the
    * outside, at most once a second, so a page cannot spam the browser.
    */
@@ -473,7 +508,7 @@ class ServiceView {
     const { svc, ctx } = this;
     /* Only the service's own hosts and the sign-in hosts load inside the
      * app. Everything else opens outside. Built-in pages never navigate,
-     * and a server redirect out of the app is dropped without opening.
+     * and a server redirect out of the app never loads a page.
      */
     const inApp = (url) => !this.builtin && (url === 'about:blank' || allowedHost(this.svc, ctx.settings, url));
     const policy = (contents, closeOnLeave, fromView) => {
@@ -487,6 +522,8 @@ class ServiceView {
           e.preventDefault();
           if (open) {
             this.leave(url);
+          } else {
+            this.probe(url);
           }
           if (closeOnLeave) {
             contents.close();

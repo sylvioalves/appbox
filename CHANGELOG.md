@@ -21,6 +21,10 @@ verifies.
 
 - A download left interrupted by the network no longer holds one of
   the app's download slots forever. It is cancelled after 30 seconds.
+- Attachments served from another host than the app's own, such as
+  Gmail attachments, download again. The redirect to that host is
+  still never loaded as a page, but a response that is a file is
+  saved.
 
 ## [1.2.0] - 2026-11-20
 

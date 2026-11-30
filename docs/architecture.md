@@ -45,6 +45,13 @@ list keeps the last twenty entries in memory, feeds the sidebar
 button, the status bar line and the downloads panel, and shows a
 desktop notification when a download ends or is refused.
 
+A server redirect to a host outside the app is dropped, and its
+address is fetched again with `downloadURL()` in the app's session.
+The download handler keeps it only when the response is an
+attachment or `application/octet-stream`, so a file such as a Gmail
+attachment on `mail-attachment.googleusercontent.com` is saved while
+an outside page never loads in the app.
+
 ## Built-in pages
 
 Each page lives in `src/pages/<page>/` as `<page>.html`, `<page>.js`,
