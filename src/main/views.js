@@ -19,6 +19,7 @@ const DOWNLOADS_MAX = 4;
 const DOWNLOAD_WINDOW_MS = 60000;
 const DOWNLOAD_RATE_MAX = 10;
 const DOWNLOAD_NAME_MAX = 200;
+const DOWNLOAD_STALL_MS = 30000;
 
 const configuredPartitions = new Set();
 /* The service behind each web contents: its view, popups and windows. */
@@ -223,7 +224,18 @@ function setupSession(ses, view) {
     v.downloads++;
     v.downloadTimes.push(now);
     item.setSavePath(target);
+    let stalled = null;
+    /* An interrupted download that does not resume on its own is
+     * cancelled, which frees its slot and removes the partial file.
+     */
+    item.on('updated', (ev, state) => {
+      clearTimeout(stalled);
+      if (state === 'interrupted') {
+        stalled = setTimeout(() => item.cancel(), DOWNLOAD_STALL_MS);
+      }
+    });
     item.once('done', (ev, status) => {
+      clearTimeout(stalled);
       v.downloads--;
       savingTo.delete(target);
       if (status === 'completed') {

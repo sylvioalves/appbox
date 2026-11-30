@@ -8,6 +8,11 @@ verifies.
 
 ## [Unreleased]
 
+### Fixed
+
+- A download left interrupted by the network no longer holds one of
+  the app's download slots forever. It is cancelled after 30 seconds.
+
 ## [1.2.0] - 2026-11-20
 
 ### Added
